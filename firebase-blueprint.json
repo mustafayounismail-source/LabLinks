@@ -1,0 +1,391 @@
+{
+  "entities": {
+    "AdminGrant": {
+      "title": "Admin Grant",
+      "description": "Explicit platform administrator assignment keyed by user UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "label", "createdAt"]
+    },
+    "Region": {
+      "title": "Region",
+      "description": "Service region linking dental clinics and dental laboratories.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "country": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "code": { "type": "string", "minLength": 2, "maxLength": 16, "pattern": "^[A-Z0-9_\\-]+$" },
+        "coverageNotes": { "type": "string", "maxLength": 240 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "country", "code", "coverageNotes", "isActive", "createdAt", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Private user account profile containing role and PII isolated per owner and admin.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["clinic", "lab", "admin"] },
+        "regionId": { "type": "string", "maxLength": 128 },
+        "regionName": { "type": "string", "maxLength": 80 },
+        "organizationId": { "type": "string", "maxLength": 128 },
+        "organizationName": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "whatsapp": { "type": "string", "maxLength": 40 },
+        "onboarded": { "type": "boolean" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "regionId", "regionName", "organizationId", "organizationName", "phone", "onboarded", "isActive", "createdAt", "updatedAt"]
+    },
+    "DentalLab": {
+      "title": "Dental Lab",
+      "description": "Registered dental laboratory discoverable by clinics within a region (no personal PII).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "regionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "regionName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "city": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "licenseNumber": { "type": "string", "maxLength": 64 },
+        "specialties": { "type": "array", "description": "Up to 10 lab specialty labels." },
+        "turnaroundDays": { "type": "number" },
+        "startingPrice": { "type": "number" },
+        "currency": { "type": "string", "minLength": 3, "maxLength": 3 },
+        "description": { "type": "string", "maxLength": 600 },
+        "imageKey": { "type": "string", "enum": ["hero", "desk", "crown", "qc", "none"] },
+        "isVerified": { "type": "boolean" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "name", "regionId", "regionName", "city", "licenseNumber", "specialties", "turnaroundDays", "startingPrice", "currency", "description", "imageKey", "isVerified", "isActive", "createdAt", "updatedAt"]
+    },
+    "DentalClinic": {
+      "title": "Dental Clinic",
+      "description": "Registered dental practice linked to a service region (private to owner and admin).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "dentistName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "regionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "regionName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "city": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "licenseNumber": { "type": "string", "maxLength": 64 },
+        "practiceType": { "type": "string", "maxLength": 80 },
+        "isVerified": { "type": "boolean" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "name", "dentistName", "regionId", "regionName", "city", "licenseNumber", "practiceType", "isVerified", "isActive", "createdAt", "updatedAt"]
+    },
+    "LabOrder": {
+      "title": "Lab Order",
+      "description": "Dental restoration order connecting a clinic and a dental laboratory.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderNumber": { "type": "string", "minLength": 4, "maxLength": 24 },
+        "clinicUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clinicName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "dentistName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "labId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "labOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "labName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "regionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "regionName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "patientRef": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "restorationType": { "type": "string", "enum": ["Zirconia Crown", "E-max Veneer", "PFM Bridge", "Implant Abutment", "Partial Denture", "Night Guard", "Orthodontic Aligner", "Full Arch Prosthesis"] },
+        "material": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "shade": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "arch": { "type": "string", "enum": ["Upper", "Lower", "Both"] },
+        "teeth": { "type": "array", "description": "FDI tooth numbers up to 32 items." },
+        "units": { "type": "number" },
+        "priority": { "type": "string", "enum": ["Standard", "Urgent"] },
+        "dueDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "estimatedPrice": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "labNotes": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["submitted", "accepted", "in_fabrication", "quality_check", "dispatched", "delivered", "cancelled"] },
+        "trackingCode": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orderNumber", "clinicUid", "clinicName", "dentistName", "labId", "labOwnerUid", "labName", "regionId", "regionName", "patientRef", "restorationType", "material", "shade", "arch", "teeth", "units", "priority", "dueDate", "estimatedPrice", "notes", "labNotes", "status", "trackingCode", "createdAt", "updatedAt"]
+    },
+    "OrderEvent": {
+      "title": "Order Event",
+      "description": "Append-only tracking timeline entry on an order.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "actorRole": { "type": "string", "enum": ["clinic", "lab", "admin"] },
+        "status": { "type": "string", "enum": ["submitted", "accepted", "in_fabrication", "quality_check", "dispatched", "delivered", "cancelled"] },
+        "message": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderId", "actorUid", "actorName", "actorRole", "status", "message", "createdAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Two-way real-time messaging channel between a clinic user and a dental lab.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clinicUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clinicName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "labId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "labOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "labName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "regionName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "orderId": { "type": "string", "maxLength": 128 },
+        "orderNumber": { "type": "string", "maxLength": 24 },
+        "lastMessage": { "type": "string", "maxLength": 300 },
+        "lastSenderUid": { "type": "string", "maxLength": 128 },
+        "lastMessageAt": { "type": "string", "format": "date-time" },
+        "clinicUnread": { "type": "number" },
+        "labUnread": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "clinicUid", "clinicName", "labId", "labOwnerUid", "labName", "regionName", "orderId", "orderNumber", "lastMessage", "lastSenderUid", "lastMessageAt", "clinicUnread", "labUnread", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "Chat Message",
+      "description": "Individual message inside a clinic-to-lab conversation.",
+      "type": "object",
+      "properties": {
+        "conversationId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "senderRole": { "type": "string", "enum": ["clinic", "lab", "admin"] },
+        "body": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "orderRef": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["conversationId", "senderUid", "senderName", "senderRole", "body", "orderRef", "createdAt"]
+    },
+    "AppNotification": {
+      "title": "App Notification",
+      "description": "Real-time notification delivered to a user for orders, messages, or verification updates.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["order_created", "order_status", "new_message", "lab_verified", "system"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "linkTab": { "type": "string", "enum": ["overview", "labs", "market", "orders", "messages", "notifications", "admin"] },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "recipientUid", "senderUid", "type", "title", "body", "linkTab", "targetId", "isRead", "createdAt"]
+    },
+    "LabPriceItem": {
+      "title": "Lab Price Item",
+      "description": "Standardized restoration price entry filled out by each dental laboratory.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "labId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "restorationType": { "type": "string", "enum": ["Zirconia Crown", "E-max Veneer", "PFM Bridge", "Implant Abutment", "Partial Denture", "Night Guard", "Orthodontic Aligner", "Full Arch Prosthesis"] },
+        "price": { "type": "number" },
+        "currency": { "type": "string", "minLength": 3, "maxLength": 3 },
+        "turnaroundDays": { "type": "number" },
+        "material": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "available": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "labId", "restorationType", "price", "currency", "turnaroundDays", "material", "notes", "available", "updatedAt"]
+    },
+    "LabGalleryPhoto": {
+      "title": "Lab Gallery Photo",
+      "description": "Portfolio work photo uploaded by a dental laboratory.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "labId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "caption": { "type": "string", "maxLength": 400 },
+        "category": { "type": "string", "enum": ["Zirconia Crown", "E-max Veneer", "PFM Bridge", "Implant Abutment", "Partial Denture", "Night Guard", "Orthodontic Aligner", "Full Arch Prosthesis"] },
+        "imageUrl": { "type": "string", "minLength": 5, "maxLength": 380000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "labId", "ownerUid", "title", "caption", "category", "imageUrl", "createdAt"]
+    },
+    "MarketListing": {
+      "title": "Market Listing",
+      "description": "Classified listing for permitted used dental clinic or dental laboratory equipment.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "ownerRole": { "type": "string", "enum": ["clinic", "lab", "admin"] },
+        "section": { "type": "string", "enum": ["clinic_equipment", "lab_equipment"] },
+        "title": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "category": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "brand": { "type": "string", "maxLength": 80 },
+        "condition": { "type": "string", "enum": ["new", "like_new", "good", "fair", "for_parts"] },
+        "price": { "type": "number" },
+        "currency": { "type": "string", "minLength": 3, "maxLength": 3 },
+        "location": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "whatsapp": { "type": "string", "maxLength": 40 },
+        "photos": { "type": "array", "description": "Up to 4 compressed image data URLs or safe https/http URLs." },
+        "status": { "type": "string", "enum": ["active", "sold", "hidden"] },
+        "policyAccepted": { "type": "boolean" },
+        "moderationNote": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "ownerName", "ownerRole", "section", "title", "category", "brand", "condition", "price", "currency", "location", "description", "phone", "whatsapp", "photos", "status", "policyAccepted", "moderationNote", "createdAt", "updatedAt"]
+    },
+    "MarketFavorite": {
+      "title": "Market Favorite",
+      "description": "User-saved Dental Market listing bookmark stored per user.",
+      "type": "object",
+      "properties": {
+        "listingId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["listingId", "ownerUid", "createdAt"]
+    },
+    "MarketReport": {
+      "title": "Market Report",
+      "description": "Flagged Dental Market listing report for administrator moderation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "listingId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "listingTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "listingOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reporterUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reporterName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "reason": { "type": "string", "enum": ["prohibited_item", "misleading", "scam_fraud", "wrong_category", "duplicate", "other"] },
+        "details": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["open", "reviewed", "dismissed", "removed"] },
+        "adminNote": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "listingId", "listingTitle", "listingOwnerUid", "reporterUid", "reporterName", "reason", "details", "status", "adminNote", "createdAt", "updatedAt"]
+    },
+    "JobPost": {
+      "title": "Job Post",
+      "description": "Dental clinic and laboratory job offer or job-seeker listing.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "ownerRole": { "type": "string", "enum": ["clinic", "lab", "admin"] },
+        "type": { "type": "string", "enum": ["offering", "seeking"] },
+        "title": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "roleCategory": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "employmentType": { "type": "string", "enum": ["full_time", "part_time", "freelance", "internship"] },
+        "experience": { "type": "string", "enum": ["entry", "1_3_years", "3_5_years", "5_plus_years"] },
+        "location": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "salary": { "type": "string", "maxLength": 60 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "whatsapp": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["open", "closed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "ownerName", "ownerRole", "type", "title", "roleCategory", "employmentType", "experience", "location", "salary", "description", "phone", "whatsapp", "email", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminGrant" },
+      "description": "Trusted administrator lookup collection."
+    },
+    "/regions/{regionId}": {
+      "schema": { "$ref": "#/entities/Region" },
+      "description": "Service regions connecting dental clinics and laboratories."
+    },
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profiles with PII isolated to owner and admin."
+    },
+    "/users/{uid}/marketFavorites/{listingId}": {
+      "schema": { "$ref": "#/entities/MarketFavorite" },
+      "description": "Per-user saved Dental Market listing bookmarks."
+    },
+    "/labs/{labId}": {
+      "schema": { "$ref": "#/entities/DentalLab" },
+      "description": "Regional dental lab directory records without personal PII."
+    },
+    "/labs/{labId}/priceList/{itemId}": {
+      "schema": { "$ref": "#/entities/LabPriceItem" },
+      "description": "Standardized restoration price list maintained by each lab."
+    },
+    "/labs/{labId}/gallery/{photoId}": {
+      "schema": { "$ref": "#/entities/LabGalleryPhoto" },
+      "description": "Portfolio gallery photos uploaded by each dental lab."
+    },
+    "/clinics/{clinicId}": {
+      "schema": { "$ref": "#/entities/DentalClinic" },
+      "description": "Private clinic organization records accessible to owner and admin."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/LabOrder" },
+      "description": "Dental lab orders linked between clinics and labs."
+    },
+    "/orders/{orderId}/events/{eventId}": {
+      "schema": { "$ref": "#/entities/OrderEvent" },
+      "description": "Immutable tracking timeline events for each order."
+    },
+    "/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "Real-time clinic-to-lab message thread summaries."
+    },
+    "/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Real-time messages inside a clinic-to-lab conversation."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "Real-time per-user notifications for orders, messages, and platform updates."
+    },
+    "/marketListings/{listingId}": {
+      "schema": { "$ref": "#/entities/MarketListing" },
+      "description": "Dental Market classified listings for used clinic and lab equipment."
+    },
+    "/marketReports/{reportId}": {
+      "schema": { "$ref": "#/entities/MarketReport" },
+      "description": "Moderation reports submitted against Dental Market listings."
+    },
+    "/jobPosts/{postId}": {
+      "schema": { "$ref": "#/entities/JobPost" },
+      "description": "Job offers and job-seeker posts for dental clinics and laboratories."
+    }
+  }
+}

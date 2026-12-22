@@ -1,0 +1,740 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny all by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'mustafayounismail@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isClinicUser() {
+      return isVerified() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'clinic';
+    }
+
+    function isShortString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidDateString(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidStringList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 64));
+    }
+
+    // --- Entity Validation Blueprints (no existing()/diff() inside helpers) ---
+    function isValidAdminGrant(data) {
+      return data.keys().hasAll(['uid', 'label', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'label', 'createdAt']) &&
+        isValidId(data.uid) &&
+        isShortString(data.label, 1, 120) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidRegion(data) {
+      return data.keys().hasAll(['id', 'name', 'country', 'code', 'coverageNotes', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'name', 'country', 'code', 'coverageNotes', 'isActive', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        isShortString(data.name, 2, 80) &&
+        isShortString(data.country, 2, 80) &&
+        data.code is string && data.code.size() >= 2 && data.code.size() <= 16 && data.code.matches('^[A-Z0-9_\\-]+$') &&
+        isShortString(data.coverageNotes, 0, 240) &&
+        data.isActive is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'regionId', 'regionName', 'organizationId', 'organizationName', 'phone', 'onboarded', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'regionId', 'regionName', 'organizationId', 'organizationName', 'phone', 'whatsapp', 'onboarded', 'isActive', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        isShortString(data.email, 3, 160) &&
+        isShortString(data.displayName, 1, 100) &&
+        data.role in ['clinic', 'lab', 'admin'] &&
+        isShortString(data.regionId, 0, 128) &&
+        isShortString(data.regionName, 0, 80) &&
+        isShortString(data.organizationId, 0, 128) &&
+        isShortString(data.organizationName, 0, 120) &&
+        isShortString(data.phone, 0, 40) &&
+        (!('whatsapp' in data) || isShortString(data.whatsapp, 0, 40)) &&
+        data.onboarded is bool &&
+        data.isActive is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDentalLab(data) {
+      return data.keys().hasAll(['id', 'ownerUid', 'name', 'regionId', 'regionName', 'city', 'licenseNumber', 'specialties', 'turnaroundDays', 'startingPrice', 'currency', 'description', 'imageKey', 'isVerified', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'ownerUid', 'name', 'regionId', 'regionName', 'city', 'licenseNumber', 'specialties', 'turnaroundDays', 'startingPrice', 'currency', 'description', 'imageKey', 'isVerified', 'isActive', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerUid) &&
+        isShortString(data.name, 2, 120) &&
+        isValidId(data.regionId) &&
+        isShortString(data.regionName, 2, 80) &&
+        isShortString(data.city, 2, 80) &&
+        isShortString(data.licenseNumber, 0, 64) &&
+        isValidStringList(data.specialties, 10) &&
+        data.turnaroundDays is number && data.turnaroundDays >= 1 && data.turnaroundDays <= 60 &&
+        data.startingPrice is number && data.startingPrice >= 0 && data.startingPrice <= 50000000 &&
+        data.currency is string && data.currency.size() == 3 &&
+        isShortString(data.description, 0, 600) &&
+        data.imageKey in ['hero', 'desk', 'crown', 'qc', 'none'] &&
+        data.isVerified is bool &&
+        data.isActive is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDentalClinic(data) {
+      return data.keys().hasAll(['id', 'ownerUid', 'name', 'dentistName', 'regionId', 'regionName', 'city', 'licenseNumber', 'practiceType', 'isVerified', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'ownerUid', 'name', 'dentistName', 'regionId', 'regionName', 'city', 'licenseNumber', 'practiceType', 'isVerified', 'isActive', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerUid) &&
+        isShortString(data.name, 2, 120) &&
+        isShortString(data.dentistName, 2, 100) &&
+        isValidId(data.regionId) &&
+        isShortString(data.regionName, 2, 80) &&
+        isShortString(data.city, 2, 80) &&
+        isShortString(data.licenseNumber, 0, 64) &&
+        isShortString(data.practiceType, 0, 80) &&
+        data.isVerified is bool &&
+        data.isActive is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOrderStatus(s) {
+      return s in ['submitted', 'accepted', 'in_fabrication', 'quality_check', 'dispatched', 'delivered', 'cancelled'];
+    }
+
+    function isValidLabOrder(data) {
+      return data.keys().hasAll(['id', 'orderNumber', 'clinicUid', 'clinicName', 'dentistName', 'labId', 'labOwnerUid', 'labName', 'regionId', 'regionName', 'patientRef', 'restorationType', 'material', 'shade', 'arch', 'teeth', 'units', 'priority', 'dueDate', 'estimatedPrice', 'notes', 'labNotes', 'status', 'trackingCode', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'orderNumber', 'clinicUid', 'clinicName', 'dentistName', 'labId', 'labOwnerUid', 'labName', 'regionId', 'regionName', 'patientRef', 'restorationType', 'material', 'shade', 'arch', 'teeth', 'units', 'priority', 'dueDate', 'estimatedPrice', 'notes', 'labNotes', 'status', 'trackingCode', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        isShortString(data.orderNumber, 4, 24) &&
+        isValidId(data.clinicUid) &&
+        isShortString(data.clinicName, 2, 120) &&
+        isShortString(data.dentistName, 2, 100) &&
+        isValidId(data.labId) &&
+        isValidId(data.labOwnerUid) &&
+        isShortString(data.labName, 2, 120) &&
+        isValidId(data.regionId) &&
+        isShortString(data.regionName, 2, 80) &&
+        isShortString(data.patientRef, 1, 60) &&
+        data.restorationType in ['Zirconia Crown', 'E-max Veneer', 'PFM Bridge', 'Implant Abutment', 'Partial Denture', 'Night Guard', 'Orthodontic Aligner', 'Full Arch Prosthesis'] &&
+        isShortString(data.material, 2, 80) &&
+        isShortString(data.shade, 1, 20) &&
+        data.arch in ['Upper', 'Lower', 'Both'] &&
+        isValidStringList(data.teeth, 32) &&
+        data.units is number && data.units >= 1 && data.units <= 32 &&
+        data.priority in ['Standard', 'Urgent'] &&
+        isValidDateString(data.dueDate) &&
+        data.estimatedPrice is number && data.estimatedPrice >= 0 && data.estimatedPrice <= 200000000 &&
+        isShortString(data.notes, 0, 1000) &&
+        isShortString(data.labNotes, 0, 1000) &&
+        isValidOrderStatus(data.status) &&
+        isShortString(data.trackingCode, 0, 80) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOrderEvent(data) {
+      return data.keys().hasAll(['orderId', 'actorUid', 'actorName', 'actorRole', 'status', 'message', 'createdAt']) &&
+        data.keys().hasOnly(['orderId', 'actorUid', 'actorName', 'actorRole', 'status', 'message', 'createdAt']) &&
+        isValidId(data.orderId) &&
+        isValidId(data.actorUid) &&
+        isShortString(data.actorName, 1, 120) &&
+        data.actorRole in ['clinic', 'lab', 'admin'] &&
+        isValidOrderStatus(data.status) &&
+        isShortString(data.message, 1, 400) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidConversation(data) {
+      return data.keys().hasAll(['id', 'clinicUid', 'clinicName', 'labId', 'labOwnerUid', 'labName', 'regionName', 'orderId', 'orderNumber', 'lastMessage', 'lastSenderUid', 'lastMessageAt', 'clinicUnread', 'labUnread', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'clinicUid', 'clinicName', 'labId', 'labOwnerUid', 'labName', 'regionName', 'orderId', 'orderNumber', 'lastMessage', 'lastSenderUid', 'lastMessageAt', 'clinicUnread', 'labUnread', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.clinicUid) &&
+        isShortString(data.clinicName, 2, 120) &&
+        isValidId(data.labId) &&
+        isValidId(data.labOwnerUid) &&
+        isShortString(data.labName, 2, 120) &&
+        isShortString(data.regionName, 2, 80) &&
+        isShortString(data.orderId, 0, 128) &&
+        isShortString(data.orderNumber, 0, 24) &&
+        isShortString(data.lastMessage, 0, 300) &&
+        isShortString(data.lastSenderUid, 0, 128) &&
+        data.lastMessageAt is timestamp &&
+        data.clinicUnread is number && data.clinicUnread >= 0 && data.clinicUnread <= 9999 &&
+        data.labUnread is number && data.labUnread >= 0 && data.labUnread <= 9999 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data) {
+      return data.keys().hasAll(['conversationId', 'senderUid', 'senderName', 'senderRole', 'body', 'orderRef', 'createdAt']) &&
+        data.keys().hasOnly(['conversationId', 'senderUid', 'senderName', 'senderRole', 'body', 'orderRef', 'createdAt']) &&
+        isValidId(data.conversationId) &&
+        isValidId(data.senderUid) &&
+        isShortString(data.senderName, 1, 120) &&
+        data.senderRole in ['clinic', 'lab', 'admin'] &&
+        isShortString(data.body, 1, 2000) &&
+        isShortString(data.orderRef, 0, 64) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['id', 'recipientUid', 'senderUid', 'type', 'title', 'body', 'linkTab', 'targetId', 'isRead', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'recipientUid', 'senderUid', 'type', 'title', 'body', 'linkTab', 'targetId', 'isRead', 'createdAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.recipientUid) &&
+        isValidId(data.senderUid) &&
+        data.type in ['order_created', 'order_status', 'new_message', 'lab_verified', 'system'] &&
+        isShortString(data.title, 1, 140) &&
+        isShortString(data.body, 1, 400) &&
+        data.linkTab in ['overview', 'labs', 'market', 'orders', 'messages', 'notifications', 'admin'] &&
+        isShortString(data.targetId, 0, 128) &&
+        data.isRead is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidRestorationType(val) {
+      return val in ['Zirconia Crown', 'E-max Veneer', 'PFM Bridge', 'Implant Abutment', 'Partial Denture', 'Night Guard', 'Orthodontic Aligner', 'Full Arch Prosthesis'];
+    }
+
+    function isValidLabPriceItem(data) {
+      return data.keys().hasAll(['id', 'labId', 'restorationType', 'price', 'currency', 'turnaroundDays', 'material', 'notes', 'available', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'labId', 'restorationType', 'price', 'currency', 'turnaroundDays', 'material', 'notes', 'available', 'updatedAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.labId) &&
+        isValidRestorationType(data.restorationType) &&
+        data.price is number && data.price >= 0 && data.price <= 50000000 &&
+        data.currency is string && data.currency.size() == 3 &&
+        data.turnaroundDays is number && data.turnaroundDays >= 1 && data.turnaroundDays <= 60 &&
+        isShortString(data.material, 0, 120) &&
+        isShortString(data.notes, 0, 300) &&
+        data.available is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLabGalleryPhoto(data) {
+      return data.keys().hasAll(['id', 'labId', 'ownerUid', 'title', 'caption', 'category', 'imageUrl', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'labId', 'ownerUid', 'title', 'caption', 'category', 'imageUrl', 'createdAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.labId) &&
+        isValidId(data.ownerUid) &&
+        isShortString(data.title, 1, 120) &&
+        isShortString(data.caption, 0, 400) &&
+        isValidRestorationType(data.category) &&
+        data.imageUrl is string && data.imageUrl.size() >= 5 && data.imageUrl.size() <= 380000 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidMarketPhotoEntry(val) {
+      return val is string && val.size() >= 10 && val.size() <= 165000 &&
+        val.matches('^(data:image/(jpeg|jpg|png|webp);base64,|https://|http://).+');
+    }
+
+    function isValidMarketPhotos(arr) {
+      return arr is list && arr.size() <= 4 &&
+        (arr.size() < 1 || isValidMarketPhotoEntry(arr[0])) &&
+        (arr.size() < 2 || isValidMarketPhotoEntry(arr[1])) &&
+        (arr.size() < 3 || isValidMarketPhotoEntry(arr[2])) &&
+        (arr.size() < 4 || isValidMarketPhotoEntry(arr[3]));
+    }
+
+    function isValidMarketListing(data) {
+      return data.keys().hasAll(['id', 'ownerUid', 'ownerName', 'ownerRole', 'section', 'title', 'category', 'brand', 'condition', 'price', 'currency', 'location', 'description', 'phone', 'whatsapp', 'photos', 'status', 'policyAccepted', 'moderationNote', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'ownerUid', 'ownerName', 'ownerRole', 'section', 'title', 'category', 'brand', 'condition', 'price', 'currency', 'location', 'description', 'phone', 'whatsapp', 'photos', 'status', 'policyAccepted', 'moderationNote', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerUid) &&
+        isShortString(data.ownerName, 1, 120) &&
+        data.ownerRole in ['clinic', 'lab', 'admin'] &&
+        data.section in ['clinic_equipment', 'lab_equipment'] &&
+        isShortString(data.title, 3, 120) &&
+        isShortString(data.category, 2, 64) &&
+        isShortString(data.brand, 0, 80) &&
+        data.condition in ['new', 'like_new', 'good', 'fair', 'for_parts'] &&
+        data.price is number && data.price >= 0 && data.price <= 500000000 &&
+        data.currency is string && data.currency.size() == 3 &&
+        isShortString(data.location, 2, 100) &&
+        isShortString(data.description, 0, 1500) &&
+        isShortString(data.phone, 0, 40) &&
+        isShortString(data.whatsapp, 0, 40) &&
+        isValidMarketPhotos(data.photos) &&
+        data.status in ['active', 'sold', 'hidden'] &&
+        data.policyAccepted is bool &&
+        isShortString(data.moderationNote, 0, 400) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMarketFavorite(data) {
+      return data.keys().hasAll(['listingId', 'ownerUid', 'createdAt']) &&
+        data.keys().hasOnly(['listingId', 'ownerUid', 'createdAt']) &&
+        isValidId(data.listingId) &&
+        isValidId(data.ownerUid) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidMarketReport(data) {
+      return data.keys().hasAll(['id', 'listingId', 'listingTitle', 'listingOwnerUid', 'reporterUid', 'reporterName', 'reason', 'details', 'status', 'adminNote', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'listingId', 'listingTitle', 'listingOwnerUid', 'reporterUid', 'reporterName', 'reason', 'details', 'status', 'adminNote', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.listingId) &&
+        isShortString(data.listingTitle, 1, 120) &&
+        isValidId(data.listingOwnerUid) &&
+        isValidId(data.reporterUid) &&
+        isShortString(data.reporterName, 1, 120) &&
+        data.reason in ['prohibited_item', 'misleading', 'scam_fraud', 'wrong_category', 'duplicate', 'other'] &&
+        isShortString(data.details, 0, 500) &&
+        data.status in ['open', 'reviewed', 'dismissed', 'removed'] &&
+        isShortString(data.adminNote, 0, 400) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidJobPost(data) {
+      return data.keys().hasAll(['id', 'ownerUid', 'ownerName', 'ownerRole', 'type', 'title', 'roleCategory', 'employmentType', 'experience', 'location', 'salary', 'description', 'phone', 'whatsapp', 'email', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'ownerUid', 'ownerName', 'ownerRole', 'type', 'title', 'roleCategory', 'employmentType', 'experience', 'location', 'salary', 'description', 'phone', 'whatsapp', 'email', 'status', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerUid) &&
+        isShortString(data.ownerName, 1, 120) &&
+        data.ownerRole in ['clinic', 'lab', 'admin'] &&
+        data.type in ['offering', 'seeking'] &&
+        isShortString(data.title, 3, 120) &&
+        isShortString(data.roleCategory, 2, 64) &&
+        data.employmentType in ['full_time', 'part_time', 'freelance', 'internship'] &&
+        data.experience in ['entry', '1_3_years', '3_5_years', '5_plus_years'] &&
+        isShortString(data.location, 2, 100) &&
+        isShortString(data.salary, 0, 60) &&
+        isShortString(data.description, 0, 1500) &&
+        isShortString(data.phone, 0, 40) &&
+        isShortString(data.whatsapp, 0, 40) &&
+        isShortString(data.email, 0, 160) &&
+        data.status in ['open', 'closed'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // /admins/{uid}
+    match /admins/{uid} {
+      allow get: if isVerified() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(uid) && isValidAdminGrant(incoming()) && incoming().uid == uid && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(uid) && isValidAdminGrant(incoming()) && incoming().diff(existing()).affectedKeys().hasOnly(['label']);
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    // /regions/{regionId}
+    match /regions/{regionId} {
+      allow get: if isVerified() && isValidId(regionId) && (existing().isActive == true || isAdmin());
+      allow list: if isVerified() && (existing().isActive == true || isAdmin());
+      allow create: if isAdmin() && isValidId(regionId) && isValidRegion(incoming()) && incoming().id == regionId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(regionId) && isValidRegion(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'country', 'code', 'coverageNotes', 'isActive', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(regionId);
+    }
+
+    // /users/{uid} — PII strictly isolated to owner and admin
+    match /users/{uid} {
+      allow get: if isVerified() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(uid) && isValidUserProfile(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().uid == uid &&
+        incoming().email == request.auth.token.email &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (incoming().role in ['clinic', 'lab'] && incoming().isActive == true)
+        );
+      allow update: if isVerified() && isValidId(uid) && isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'regionId', 'regionName', 'organizationId', 'organizationName', 'phone', 'whatsapp', 'onboarded', 'isActive', 'updatedAt'])) ||
+          (request.auth.uid == uid && incoming().role == existing().role && incoming().isActive == existing().isActive && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'regionId', 'regionName', 'organizationId', 'organizationName', 'phone', 'whatsapp', 'onboarded', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(uid);
+
+      // /users/{uid}/marketFavorites/{listingId} — owner-scoped bookmarks
+      match /marketFavorites/{listingId} {
+        allow get: if isVerified() && isValidId(uid) && isValidId(listingId) && request.auth.uid == uid;
+        allow list: if isVerified() && isValidId(uid) && request.auth.uid == uid;
+        allow create: if isVerified() && isValidId(uid) && isValidId(listingId) &&
+          request.auth.uid == uid &&
+          isValidMarketFavorite(incoming()) &&
+          incoming().listingId == listingId &&
+          incoming().ownerUid == uid &&
+          incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(uid) && isValidId(listingId) && request.auth.uid == uid;
+      }
+    }
+
+    // /labs/{labId} — visible to dentists (clinics), owning lab, and admin only
+    match /labs/{labId} {
+      allow get: if isVerified() && isValidId(labId) && (isAdmin() || existing().ownerUid == request.auth.uid || (existing().isActive == true && isClinicUser()));
+      allow list: if isVerified() && (isAdmin() || existing().ownerUid == request.auth.uid || (existing().isActive == true && isClinicUser()));
+      allow create: if isVerified() && isValidId(labId) && isValidDentalLab(incoming()) &&
+        incoming().id == labId &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/regions/$(incoming().regionId)) &&
+        (isAdmin() || (incoming().isVerified == false && incoming().isActive == true));
+      allow update: if isVerified() && isValidId(labId) && isValidDentalLab(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'regionId', 'regionName', 'city', 'licenseNumber', 'specialties', 'turnaroundDays', 'startingPrice', 'currency', 'description', 'imageKey', 'isVerified', 'isActive', 'updatedAt'])) ||
+          (existing().ownerUid == request.auth.uid && incoming().isVerified == existing().isVerified && incoming().isActive == existing().isActive && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'regionId', 'regionName', 'city', 'licenseNumber', 'specialties', 'turnaroundDays', 'startingPrice', 'currency', 'description', 'imageKey', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(labId);
+
+      // /labs/{labId}/priceList/{itemId} — standardized restoration prices filled by lab owner
+      match /priceList/{itemId} {
+        allow get: if isVerified() && isValidId(labId) && isValidId(itemId) && (
+          isAdmin() ||
+          get(/databases/$(database)/documents/labs/$(labId)).data.ownerUid == request.auth.uid ||
+          isClinicUser()
+        );
+        allow list: if isVerified() && (
+          isAdmin() ||
+          get(/databases/$(database)/documents/labs/$(labId)).data.ownerUid == request.auth.uid ||
+          isClinicUser()
+        );
+        allow create: if isVerified() && isValidId(labId) && isValidId(itemId) && isValidLabPriceItem(incoming()) &&
+          incoming().id == itemId &&
+          incoming().labId == labId &&
+          incoming().updatedAt == request.time &&
+          (isAdmin() || get(/databases/$(database)/documents/labs/$(labId)).data.ownerUid == request.auth.uid);
+        allow update: if isVerified() && isValidId(labId) && isValidId(itemId) && isValidLabPriceItem(incoming()) &&
+          incoming().id == existing().id &&
+          incoming().labId == existing().labId &&
+          incoming().restorationType == existing().restorationType &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['price', 'currency', 'turnaroundDays', 'material', 'notes', 'available', 'updatedAt']) &&
+          (isAdmin() || get(/databases/$(database)/documents/labs/$(labId)).data.ownerUid == request.auth.uid);
+        allow delete: if isVerified() && isValidId(labId) && isValidId(itemId) &&
+          (isAdmin() || get(/databases/$(database)/documents/labs/$(labId)).data.ownerUid == request.auth.uid);
+      }
+
+      // /labs/{labId}/gallery/{photoId} — work portfolio photos uploaded by lab owner
+      match /gallery/{photoId} {
+        allow get: if isVerified() && isValidId(labId) && isValidId(photoId) && (
+          isAdmin() ||
+          get(/databases/$(database)/documents/labs/$(labId)).data.ownerUid == request.auth.uid ||
+          isClinicUser()
+        );
+        allow list: if isVerified() && (
+          isAdmin() ||
+          get(/databases/$(database)/documents/labs/$(labId)).data.ownerUid == request.auth.uid ||
+          isClinicUser()
+        );
+        allow create: if isVerified() && isValidId(labId) && isValidId(photoId) && isValidLabGalleryPhoto(incoming()) &&
+          incoming().id == photoId &&
+          incoming().labId == labId &&
+          incoming().ownerUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          (isAdmin() || get(/databases/$(database)/documents/labs/$(labId)).data.ownerUid == request.auth.uid);
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(labId) && isValidId(photoId) &&
+          (isAdmin() || get(/databases/$(database)/documents/labs/$(labId)).data.ownerUid == request.auth.uid);
+      }
+    }
+
+    // /clinics/{clinicId} — private to owner and admin
+    match /clinics/{clinicId} {
+      allow get: if isVerified() && isValidId(clinicId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isVerified() && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(clinicId) && isValidDentalClinic(incoming()) &&
+        incoming().id == clinicId &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/regions/$(incoming().regionId)) &&
+        (isAdmin() || (incoming().isVerified == false && incoming().isActive == true));
+      allow update: if isVerified() && isValidId(clinicId) && isValidDentalClinic(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'dentistName', 'regionId', 'regionName', 'city', 'licenseNumber', 'practiceType', 'isVerified', 'isActive', 'updatedAt'])) ||
+          (existing().ownerUid == request.auth.uid && incoming().isVerified == existing().isVerified && incoming().isActive == existing().isActive && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'dentistName', 'regionId', 'regionName', 'city', 'licenseNumber', 'practiceType', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(clinicId);
+    }
+
+    // /orders/{orderId}
+    match /orders/{orderId} {
+      allow get: if isVerified() && isValidId(orderId) && (isAdmin() || existing().clinicUid == request.auth.uid || existing().labOwnerUid == request.auth.uid);
+      allow list: if isVerified() && (isAdmin() || existing().clinicUid == request.auth.uid || existing().labOwnerUid == request.auth.uid);
+      allow create: if isVerified() && isValidId(orderId) && isValidLabOrder(incoming()) &&
+        incoming().id == orderId &&
+        incoming().clinicUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || incoming().status == 'submitted') &&
+        exists(/databases/$(database)/documents/labs/$(incoming().labId)) &&
+        get(/databases/$(database)/documents/labs/$(incoming().labId)).data.ownerUid == incoming().labOwnerUid;
+      allow update: if isVerified() && isValidId(orderId) && isValidLabOrder(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().orderNumber == existing().orderNumber &&
+        incoming().clinicUid == existing().clinicUid &&
+        incoming().labId == existing().labId &&
+        incoming().labOwnerUid == existing().labOwnerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Tier 1: Admin full override (can correct terminal states)
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'labNotes', 'trackingCode', 'estimatedPrice', 'dueDate', 'priority', 'notes', 'updatedAt'])) ||
+          // Tier 2: Lab owner advances fabrication workflow (blocked on terminal states)
+          (
+            existing().labOwnerUid == request.auth.uid &&
+            !(existing().status in ['delivered', 'cancelled']) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'labNotes', 'trackingCode', 'estimatedPrice', 'updatedAt'])
+          ) ||
+          // Tier 3: Clinic owner edits early notes/due date or cancels before fabrication
+          (
+            existing().clinicUid == request.auth.uid &&
+            existing().status in ['submitted', 'accepted'] &&
+            (
+              (incoming().status == existing().status && incoming().diff(existing()).affectedKeys().hasOnly(['notes', 'dueDate', 'priority', 'updatedAt'])) ||
+              (incoming().status == 'cancelled' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt']))
+            )
+          )
+        );
+      allow delete: if isAdmin() && isValidId(orderId);
+
+      // /orders/{orderId}/events/{eventId} — append-only tracking timeline
+      match /events/{eventId} {
+        allow get: if isVerified() && isValidId(orderId) && isValidId(eventId) && (
+          isAdmin() ||
+          get(/databases/$(database)/documents/orders/$(orderId)).data.clinicUid == request.auth.uid ||
+          get(/databases/$(database)/documents/orders/$(orderId)).data.labOwnerUid == request.auth.uid
+        );
+        allow list: if isVerified() && (
+          isAdmin() ||
+          get(/databases/$(database)/documents/orders/$(orderId)).data.clinicUid == request.auth.uid ||
+          get(/databases/$(database)/documents/orders/$(orderId)).data.labOwnerUid == request.auth.uid
+        );
+        allow create: if isVerified() && isValidId(orderId) && isValidId(eventId) && isValidOrderEvent(incoming()) &&
+          incoming().orderId == orderId &&
+          incoming().actorUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          (
+            isAdmin() ||
+            get(/databases/$(database)/documents/orders/$(orderId)).data.clinicUid == request.auth.uid ||
+            get(/databases/$(database)/documents/orders/$(orderId)).data.labOwnerUid == request.auth.uid
+          );
+        allow update: if false;
+        allow delete: if isAdmin() && isValidId(orderId) && isValidId(eventId);
+      }
+    }
+
+    // /conversations/{conversationId}
+    match /conversations/{conversationId} {
+      allow get: if isVerified() && isValidId(conversationId) && (isAdmin() || existing().clinicUid == request.auth.uid || existing().labOwnerUid == request.auth.uid);
+      allow list: if isVerified() && (isAdmin() || existing().clinicUid == request.auth.uid || existing().labOwnerUid == request.auth.uid);
+      allow create: if isVerified() && isValidId(conversationId) && isValidConversation(incoming()) &&
+        incoming().id == conversationId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        incoming().lastMessageAt == request.time &&
+        (isAdmin() || incoming().clinicUid == request.auth.uid || incoming().labOwnerUid == request.auth.uid) &&
+        exists(/databases/$(database)/documents/labs/$(incoming().labId)) &&
+        get(/databases/$(database)/documents/labs/$(incoming().labId)).data.ownerUid == incoming().labOwnerUid;
+      allow update: if isVerified() && isValidId(conversationId) && isValidConversation(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().clinicUid == existing().clinicUid &&
+        incoming().labId == existing().labId &&
+        incoming().labOwnerUid == existing().labOwnerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          existing().clinicUid == request.auth.uid ||
+          existing().labOwnerUid == request.auth.uid
+        ) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'lastSenderUid', 'lastMessageAt', 'clinicUnread', 'labUnread', 'orderId', 'orderNumber', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(conversationId);
+
+      // /conversations/{conversationId}/messages/{messageId}
+      match /messages/{messageId} {
+        allow get: if isVerified() && isValidId(conversationId) && isValidId(messageId) && (
+          isAdmin() ||
+          get(/databases/$(database)/documents/conversations/$(conversationId)).data.clinicUid == request.auth.uid ||
+          get(/databases/$(database)/documents/conversations/$(conversationId)).data.labOwnerUid == request.auth.uid
+        );
+        allow list: if isVerified() && (
+          isAdmin() ||
+          get(/databases/$(database)/documents/conversations/$(conversationId)).data.clinicUid == request.auth.uid ||
+          get(/databases/$(database)/documents/conversations/$(conversationId)).data.labOwnerUid == request.auth.uid
+        );
+        allow create: if isVerified() && isValidId(conversationId) && isValidId(messageId) && isValidChatMessage(incoming()) &&
+          incoming().conversationId == conversationId &&
+          incoming().senderUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          (
+            isAdmin() ||
+            get(/databases/$(database)/documents/conversations/$(conversationId)).data.clinicUid == request.auth.uid ||
+            get(/databases/$(database)/documents/conversations/$(conversationId)).data.labOwnerUid == request.auth.uid
+          );
+        allow update: if false;
+        allow delete: if isAdmin() && isValidId(conversationId) && isValidId(messageId);
+      }
+    }
+
+    // /notifications/{notificationId}
+    match /notifications/{notificationId} {
+      allow get: if isVerified() && isValidId(notificationId) && (isAdmin() || existing().recipientUid == request.auth.uid);
+      allow list: if isVerified() && (isAdmin() || existing().recipientUid == request.auth.uid);
+      allow create: if isVerified() && isValidId(notificationId) && isValidNotification(incoming()) &&
+        incoming().id == notificationId &&
+        incoming().senderUid == request.auth.uid &&
+        incoming().isRead == false &&
+        incoming().createdAt == request.time;
+      allow update: if isVerified() && isValidId(notificationId) && isValidNotification(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().recipientUid == existing().recipientUid &&
+        incoming().senderUid == existing().senderUid &&
+        incoming().type == existing().type &&
+        incoming().title == existing().title &&
+        incoming().body == existing().body &&
+        incoming().linkTab == existing().linkTab &&
+        incoming().targetId == existing().targetId &&
+        incoming().createdAt == existing().createdAt &&
+        (isAdmin() || existing().recipientUid == request.auth.uid) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['isRead']);
+      allow delete: if isVerified() && isValidId(notificationId) && (isAdmin() || existing().recipientUid == request.auth.uid);
+    }
+
+    // /marketListings/{listingId} — Dental Market classified equipment listings
+    match /marketListings/{listingId} {
+      allow get: if isVerified() && isValidId(listingId) && (
+        existing().status in ['active', 'sold'] ||
+        existing().ownerUid == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isVerified() && (
+        existing().status in ['active', 'sold'] ||
+        existing().ownerUid == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isVerified() && isValidId(listingId) && isValidMarketListing(incoming()) &&
+        incoming().id == listingId &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().status == 'active' &&
+        incoming().policyAccepted == true &&
+        incoming().moderationNote == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(listingId) && isValidMarketListing(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().ownerRole == existing().ownerRole &&
+        incoming().policyAccepted == existing().policyAccepted &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['section', 'title', 'category', 'brand', 'condition', 'price', 'currency', 'location', 'description', 'phone', 'whatsapp', 'photos', 'status', 'moderationNote', 'updatedAt'])
+          ) ||
+          (
+            existing().ownerUid == request.auth.uid &&
+            existing().status != 'hidden' &&
+            incoming().status in ['active', 'sold'] &&
+            incoming().moderationNote == existing().moderationNote &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['section', 'title', 'category', 'brand', 'condition', 'price', 'currency', 'location', 'description', 'phone', 'whatsapp', 'photos', 'status', 'updatedAt'])
+          )
+        );
+      allow delete: if isVerified() && isValidId(listingId) && (isAdmin() || existing().ownerUid == request.auth.uid);
+    }
+
+    // /marketReports/{reportId} — listing reports for admin moderation
+    match /marketReports/{reportId} {
+      allow get: if isVerified() && isValidId(reportId) && (isAdmin() || existing().reporterUid == request.auth.uid);
+      allow list: if isVerified() && (isAdmin() || existing().reporterUid == request.auth.uid);
+      allow create: if isVerified() && isValidId(reportId) && isValidMarketReport(incoming()) &&
+        incoming().id == reportId &&
+        incoming().reporterUid == request.auth.uid &&
+        incoming().status == 'open' &&
+        incoming().adminNote == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/marketListings/$(incoming().listingId));
+      allow update: if isAdmin() && isValidId(reportId) && isValidMarketReport(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().listingId == existing().listingId &&
+        incoming().listingOwnerUid == existing().listingOwnerUid &&
+        incoming().reporterUid == existing().reporterUid &&
+        incoming().reason == existing().reason &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(reportId);
+    }
+
+    // /jobPosts/{postId} — Job offers and job-seeker posts
+    match /jobPosts/{postId} {
+      allow get: if isVerified() && isValidId(postId);
+      allow list: if isVerified();
+      allow create: if isVerified() && isValidId(postId) && isValidJobPost(incoming()) &&
+        incoming().id == postId &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().status == 'open' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(postId) && isValidJobPost(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().ownerRole == existing().ownerRole &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || existing().ownerUid == request.auth.uid) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['type', 'title', 'roleCategory', 'employmentType', 'experience', 'location', 'salary', 'description', 'phone', 'whatsapp', 'email', 'status', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(postId) && (isAdmin() || existing().ownerUid == request.auth.uid);
+    }
+  }
+}

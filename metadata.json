@@ -1,0 +1,6 @@
+{
+  "name": "DentBridge",
+  "description": "Regional dental lab and clinic network for discovering verified labs by region, submitting and tracking restorative orders, real-time messaging, live notifications, and full administrative control.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
